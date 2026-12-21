@@ -1,0 +1,60 @@
+name: Build Santra (aarch64)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check repository layout
+        run: |
+          pwd
+          ls -la
+          find . -maxdepth 3 -iname 'makefile'
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            libsdl2-dev \
+            libsdl2-gfx-dev \
+            libsdl2-image-dev \
+            libsdl2-ttf-dev \
+            libcurl4-openssl-dev
+
+      - name: Build Santra
+        run: |
+          MAKEFILE_PATH=$(find . -maxdepth 3 -iname 'makefile' | head -n 1)
+          if [ -z "$MAKEFILE_PATH" ]; then
+            echo "Makefile not found"
+            exit 1
+          fi
+          BUILD_DIR=$(dirname "$MAKEFILE_PATH")
+          make -C "$BUILD_DIR" -j"$(nproc)"
+
+      - name: Package artifact
+        run: |
+          mkdir -p dist/santra-aarch64
+          find . -maxdepth 3 -type f -executable ! -path './dist/*' -exec cp -a {} dist/santra-aarch64/ \; || true
+          for dir in assets pages userdata; do
+            [ -d "$dir" ] && cp -a "$dir" dist/santra-aarch64/
+          done
+          tar -C dist -czf santra-linux-aarch64.tar.gz santra-aarch64
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: santra-linux-aarch64
+          path: santra-linux-aarch64.tar.gz
+          retention-days: 14
